@@ -9,8 +9,8 @@ import { IconDotsHorizontal } from '../../../base/icons/svg';
 import { getLocalParticipant, getParticipantCount } from '../../../base/participants/functions';
 import Popover from '../../../base/popover/components/Popover.web';
 import { setParticipantContextMenuOpen } from '../../../base/responsive-ui/actions';
-import { getHideSelfView } from '../../../base/settings/functions.any';
-import { getLocalVideoTrack } from '../../../base/tracks/functions.any';
+import { getHideSelfView } from '../../../base/settings/functions.web';
+import { getLocalVideoTrack } from '../../../base/tracks/functions';
 import Button from '../../../base/ui/components/web/Button';
 import ContextMenu from '../../../base/ui/components/web/ContextMenu';
 import ContextMenuItemGroup from '../../../base/ui/components/web/ContextMenuItemGroup';
@@ -172,7 +172,6 @@ const LocalVideoMenuTriggerButton = ({
                 return;
             }
 
-            // @ts-ignore  @ts-expect-error
             APP.API.notifyParticipantMenuButtonClicked(
                 buttonKey,
                 _localParticipantId,
@@ -204,49 +203,10 @@ const LocalVideoMenuTriggerButton = ({
                     <FlipLocalVideoButton
                         className={_overflowDrawer ? classes.flipText : ''}
                         // eslint-disable-next-line react/jsx-no-bind
-                        notifyClick = { () => notifyClick(BUTTONS.SEND_TO_SECOND_SCREEN) }
-                        notifyMode = { buttonsWithNotifyClick?.get(BUTTONS.SEND_TO_SECOND_SCREEN) }
-                        onClick = { hidePopover }
-                        participantID = { _localParticipantId }
-                        source = { localSource } />
-                    {
-                        _showDemote && visitorsSupported && <DemoteToVisitorButton
-                            className = { _overflowDrawer ? classes.flipText : '' }
-                            noIcon = { true }
-                            // eslint-disable-next-line react/jsx-no-bind
-                            notifyClick = { () => notifyClick(BUTTONS.DEMOTE) }
-                            notifyMode = { buttonsWithNotifyClick?.get(BUTTONS.DEMOTE) }
-                            onClick = { hidePopover }
-                            participantID = { _localParticipantId } />
-                    }
-                    {
-                        isMobileBrowser() && <ConnectionStatusButton
-                            // eslint-disable-next-line react/jsx-no-bind
-                            notifyClick = { () => notifyClick(BUTTONS.CONN_STATUS) }
-                            notifyMode = { buttonsWithNotifyClick?.get(BUTTONS.CONN_STATUS) }
-                            participantID = { _localParticipantId } />
-                    }
-                </ContextMenuItemGroup>
-            </ContextMenu>
-        );
-
-    return (
-        isMobileBrowser() || _showLocalVideoFlipButton || _showHideSelfViewButton || _showSendToSecondScreen
-            ? <Popover
-                content = { content }
-                hasFocusableTrigger = { true }
-                headingLabel = { t('dialog.localUserControls') }
-                id = 'local-video-menu-trigger'
-                onPopoverClose = { _onPopoverClose }
-                onPopoverOpen = { _onPopoverOpen }
-                position = { _menuPosition }
-                visible = { Boolean(popoverVisible) }>
-                {buttonVisible && !isMobileBrowser() && (
-                    <Button
-                        accessibilityLabel = { t('dialog.localUserControls') }
-                        className = { classes.triggerButton }
-                        icon = { IconDotsHorizontal }
-                        size = 'small' />
+                        notifyClick={() => notifyClick(BUTTONS.FLIP_LOCAL_VIDEO)}
+                        notifyMode={buttonsWithNotifyClick?.get(BUTTONS.FLIP_LOCAL_VIDEO)}
+                        onClick={hidePopover}
+                    />
                 )}
                 {_showHideSelfViewButton && (
                     <HideSelfViewVideoButton
@@ -302,9 +262,9 @@ const LocalVideoMenuTriggerButton = ({
     );
 
     return isMobileBrowser() || _showLocalVideoFlipButton || _showHideSelfViewButton || _showSendToSecondScreen ? (
-        // @ts-ignore  @ts-expect-error
         <Popover
             content={content}
+            hasFocusableTrigger={true}
             headingLabel={t('dialog.localUserControls')}
             id="local-video-menu-trigger"
             onPopoverClose={_onPopoverClose}
@@ -318,45 +278,6 @@ const LocalVideoMenuTriggerButton = ({
                     className={classes.triggerButton}
                     icon={IconDotsHorizontal}
                     size="small"
-                />
-            )}
-            {_showHideSelfViewButton && (
-                <HideSelfViewVideoButton
-                    className={_overflowDrawer ? classes.flipText : ''}
-                    // eslint-disable-next-line react/jsx-no-bind
-                    notifyClick={() => notifyClick(BUTTONS.HIDE_SELF_VIEW)}
-                    notifyMode={buttonsWithNotifyClick?.get(BUTTONS.HIDE_SELF_VIEW)}
-                    onClick={hidePopover}
-                />
-            )}
-            {_showPinToStage && (
-                <TogglePinToStageButton
-                    className={_overflowDrawer ? classes.flipText : ''}
-                    noIcon={true}
-                    // eslint-disable-next-line react/jsx-no-bind
-                    notifyClick={() => notifyClick(BUTTONS.PIN_TO_STAGE)}
-                    notifyMode={buttonsWithNotifyClick?.get(BUTTONS.PIN_TO_STAGE)}
-                    onClick={hidePopover}
-                    participantID={_localParticipantId}
-                />
-            )}
-            {_showDemote && visitorsSupported && (
-                <DemoteToVisitorButton
-                    className={_overflowDrawer ? classes.flipText : ''}
-                    noIcon={true}
-                    // eslint-disable-next-line react/jsx-no-bind
-                    notifyClick={() => notifyClick(BUTTONS.DEMOTE)}
-                    notifyMode={buttonsWithNotifyClick?.get(BUTTONS.DEMOTE)}
-                    onClick={hidePopover}
-                    participantID={_localParticipantId}
-                />
-            )}
-            {isMobileBrowser() && (
-                <ConnectionStatusButton
-                    // eslint-disable-next-line react/jsx-no-bind
-                    notifyClick={() => notifyClick(BUTTONS.CONN_STATUS)}
-                    notifyMode={buttonsWithNotifyClick?.get(BUTTONS.CONN_STATUS)}
-                    participantID={_localParticipantId}
                 />
             )}
         </Popover>
