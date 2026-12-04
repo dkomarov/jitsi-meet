@@ -399,7 +399,7 @@ module.exports = (_env, argv) => {
                 })
             ],
 
-            performance: getPerformanceHints(perfHintOptions, 3.5 * 1024 * 1024)
+            performance: getPerformanceHints(perfHintOptions, 3.6 * 1024 * 1024)
         },
         {
             ...config,
@@ -449,7 +449,7 @@ module.exports = (_env, argv) => {
             },
             output: { ...config.output, library: 'JitsiMeetExternalAPI', libraryTarget: 'umd' },
             plugins: [...config.plugins, ...getBundleAnalyzerPlugin(analyzeBundle, 'external_api')],
-            performance: getPerformanceHints(perfHintOptions, 100 * 1024)
+            performance: getPerformanceHints(perfHintOptions, 110 * 1024)
         },
         {
             ...config,

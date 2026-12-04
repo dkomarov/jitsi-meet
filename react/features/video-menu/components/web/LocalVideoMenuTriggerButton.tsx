@@ -204,10 +204,49 @@ const LocalVideoMenuTriggerButton = ({
                     <FlipLocalVideoButton
                         className={_overflowDrawer ? classes.flipText : ''}
                         // eslint-disable-next-line react/jsx-no-bind
-                        notifyClick={() => notifyClick(BUTTONS.FLIP_LOCAL_VIDEO)}
-                        notifyMode={buttonsWithNotifyClick?.get(BUTTONS.FLIP_LOCAL_VIDEO)}
-                        onClick={hidePopover}
-                    />
+                        notifyClick = { () => notifyClick(BUTTONS.SEND_TO_SECOND_SCREEN) }
+                        notifyMode = { buttonsWithNotifyClick?.get(BUTTONS.SEND_TO_SECOND_SCREEN) }
+                        onClick = { hidePopover }
+                        participantID = { _localParticipantId }
+                        source = { localSource } />
+                    {
+                        _showDemote && visitorsSupported && <DemoteToVisitorButton
+                            className = { _overflowDrawer ? classes.flipText : '' }
+                            noIcon = { true }
+                            // eslint-disable-next-line react/jsx-no-bind
+                            notifyClick = { () => notifyClick(BUTTONS.DEMOTE) }
+                            notifyMode = { buttonsWithNotifyClick?.get(BUTTONS.DEMOTE) }
+                            onClick = { hidePopover }
+                            participantID = { _localParticipantId } />
+                    }
+                    {
+                        isMobileBrowser() && <ConnectionStatusButton
+                            // eslint-disable-next-line react/jsx-no-bind
+                            notifyClick = { () => notifyClick(BUTTONS.CONN_STATUS) }
+                            notifyMode = { buttonsWithNotifyClick?.get(BUTTONS.CONN_STATUS) }
+                            participantID = { _localParticipantId } />
+                    }
+                </ContextMenuItemGroup>
+            </ContextMenu>
+        );
+
+    return (
+        isMobileBrowser() || _showLocalVideoFlipButton || _showHideSelfViewButton || _showSendToSecondScreen
+            ? <Popover
+                content = { content }
+                hasFocusableTrigger = { true }
+                headingLabel = { t('dialog.localUserControls') }
+                id = 'local-video-menu-trigger'
+                onPopoverClose = { _onPopoverClose }
+                onPopoverOpen = { _onPopoverOpen }
+                position = { _menuPosition }
+                visible = { Boolean(popoverVisible) }>
+                {buttonVisible && !isMobileBrowser() && (
+                    <Button
+                        accessibilityLabel = { t('dialog.localUserControls') }
+                        className = { classes.triggerButton }
+                        icon = { IconDotsHorizontal }
+                        size = 'small' />
                 )}
                 {_showHideSelfViewButton && (
                     <HideSelfViewVideoButton

@@ -31,17 +31,41 @@ local escaped_muc_domain_prefix = muc_domain_prefix:gsub("%p", "%%%1");
 -- (e.g. extract 'foo' from 'conference.foo.example.com')
 local target_subdomain_pattern = "^"..escaped_muc_domain_prefix.."%.([^%.]+)%."..escaped_muc_domain_base;
 
--- table to store all incoming iqs without roomname in it, like discoinfo to the muc component
-local roomless_iqs = {};
-
 local OUTBOUND_SIP_JIBRI_PREFIXES = { 'outbound-sip-jibri@', 'sipjibriouta@', 'sipjibrioutb@' };
 local INBOUND_SIP_JIBRI_PREFIXES = { 'inbound-sip-jibri@', 'sipjibriina@', 'sipjibriina@' };
 local RECORDER_PREFIXES = module:get_option_inherited_set('recorder_prefixes', { 'recorder@recorder.', 'jibria@recorder.', 'jibrib@recorder.' });
 local TRANSCRIBER_PREFIXES = module:get_option_inherited_set('transcriber_prefixes', { 'transcriber@recorder.', 'transcribera@recorder.', 'transcriberb@recorder.' });
 
-local split_subdomain_cache = cache.new(1000);
-local extract_subdomain_cache = cache.new(1000);
-local internal_room_jid_cache = cache.new(1000);
+-- The JID caches are looked up for every stanza the MUC domain mapper rewrites and hold about one entry per
+-- session on the shard, so they must be larger than the number of concurrent sessions; when they are smaller,
+-- entries are evicted before they are used again and every stanza pays for the split and match again.
+local muc_mapper_cache_size = module:get_option_number("muc_mapper_cache_size", 10000);
+
+local split_subdomain_cache = cache.new(muc_mapper_cache_size);
+local extract_subdomain_cache = cache.new(muc_mapper_cache_size);
+local internal_room_jid_cache = cache.new(muc_mapper_cache_size);
+
+-- IQs sent to a host-only virtual MUC address (e.g. disco#info to conference.foo.example.com), so that the reply from
+-- the real MUC host can be given the virtual address back. Keyed by the requester's full JID and the IQ id, which
+-- is what the reply is addressed with.
+local roomless_iqs = cache.new(muc_mapper_cache_size);
+
+-- Each part of a JID (node, host, resource) has at most 1023 bytes, so a valid JID has at most 3071 with the
+-- two separators. The caches have a limit of entries and not of bytes, so each cache keeps a key only when it
+-- has the size of what the key is: at most 3071 bytes for a JID, and at most 1023 bytes for the node that is the
+-- key of extract_subdomain_cache. The [subdomain] prefix of an internal node can make it longer than a JID part.
+-- Such a node is not kept.
+local MAX_JID_PART_LENGTH = 1023;
+local MAX_JID_LENGTH = 3 * MAX_JID_PART_LENGTH + 2;
+
+-- Stores a value in one of the JID caches, unless the key is missing or longer than max_length bytes. The
+-- callers still compute the result for such a key, it is only not kept.
+-- @param max_length the longest key to keep, MAX_JID_LENGTH when not given
+local function cache_set(jid_cache, key, value, max_length)
+    if type(key) == 'string' and #key <= (max_length or MAX_JID_LENGTH) then
+        jid_cache:set(key, value);
+    end
+end
 
 local moderated_subdomains = module:get_option_set("allowners_moderated_subdomains", {})
 local moderated_rooms = module:get_option_set("allowners_moderated_rooms", {})
@@ -58,7 +82,7 @@ local function room_jid_split_subdomain(room_jid)
 
     local target_subdomain = host and host:match(target_subdomain_pattern);
     local cache_value = {node=node, host=host, resource=resource, subdomain=target_subdomain};
-    split_subdomain_cache:set(room_jid, cache_value);
+    cache_set(split_subdomain_cache, room_jid, cache_value);
     return node, host, resource, target_subdomain;
 end
 
@@ -82,8 +106,16 @@ local function room_jid_match_rewrite(room_jid, stanza)
         -- module:log("debug", "No room name provided so rewriting only host 'to' %s", room_jid);
         new_host, new_resource = muc_domain, resource;
 
-        if (stanza and stanza.attr and stanza.attr.id) then
-            roomless_iqs[stanza.attr.id] = stanza.attr.to;
+        -- Only a request addressed to the bare host is remembered, the reply to it comes from muc_domain itself
+        if stanza and stanza.name == 'iq' and not resource then
+            local attr = stanza.attr;
+            local type = attr.type;
+            -- The sender chooses the id. An id of more than MAX_JID_PART_LENGTH bytes is not remembered, and the
+            -- reply then keeps the real MUC host as its 'from'.
+            if (type == 'get' or type == 'set') and attr.to == room_jid and attr.from
+                    and attr.id and #attr.id <= MAX_JID_PART_LENGTH then
+                roomless_iqs:set(attr.from..'\0'..attr.id, room_jid);
+            end
         end
     end
 
@@ -92,11 +124,18 @@ end
 
 -- Utility function to check and convert a room JID from real [foo]room1@muc.example.com to virtual room1@muc.foo.example.com
 local function internal_room_jid_match_rewrite(room_jid, stanza)
-    -- first check for roomless_iqs
-    if (stanza and stanza.attr and stanza.attr.id and roomless_iqs[stanza.attr.id]) then
-        local result = roomless_iqs[stanza.attr.id];
-        roomless_iqs[stanza.attr.id] = nil;
-        return result;
+    -- a reply from the real MUC host to an IQ sent to a host-only virtual MUC address
+    if room_jid == muc_domain and stanza and stanza.name == 'iq' then
+        local attr = stanza.attr;
+        local type = attr.type;
+        if (type == 'result' or type == 'error') and attr.id and attr.to then
+            local key = attr.to..'\0'..attr.id;
+            local result = roomless_iqs:get(key);
+            if result then
+                roomless_iqs:set(key, nil);
+                return result;
+            end
+        end
     end
 
     local ret = internal_room_jid_cache:get(room_jid);
@@ -107,20 +146,20 @@ local function internal_room_jid_match_rewrite(room_jid, stanza)
     local node, host, resource = jid.split(room_jid);
     if host ~= muc_domain or not node then
         -- module:log("debug", "No need to rewrite %s (not from the MUC host)", room_jid);
-        internal_room_jid_cache:set(room_jid, room_jid);
+        cache_set(internal_room_jid_cache, room_jid, room_jid);
         return room_jid;
     end
 
     local target_subdomain, target_node = extract_subdomain(node);
     if not (target_node and target_subdomain) then
         -- module:log("debug", "Not rewriting... unexpected node format: %s", node);
-        internal_room_jid_cache:set(room_jid, room_jid);
+        cache_set(internal_room_jid_cache, room_jid, room_jid);
         return room_jid;
     end
 
     -- Ok, rewrite room_jid address to pretty format
     ret = jid.join(target_node, muc_domain_prefix..".".. target_subdomain.."."..muc_domain_base, resource);
-    internal_room_jid_cache:set(room_jid, ret);
+    cache_set(internal_room_jid_cache, room_jid, ret);
     return ret;
 end
 
@@ -181,6 +220,16 @@ function get_occupant_by_real_jid(room, real_jid)
     end
 
     return nil, nil;
+end
+
+-- A muc-pre-invite handler that refuses every mediated invite (XEP-0045 §7.8.2) to a room. For MUC components
+-- where no Jitsi flow sends one: the lobby, breakout rooms and visitor nodes. The main MUC handles invites in
+-- mod_muc_lobby_rooms.
+-- @param event the muc-pre-invite event
+-- @return true, so that the invite is not sent
+function refuse_mediated_invite(event)
+    event.origin.send(st.error_reply(event.stanza, 'auth', 'forbidden', nil, event.room.jid));
+    return true;
 end
 
 function async_handler_wrapper(event, handler)
@@ -316,7 +365,7 @@ function extract_subdomain(room_node)
 
     local customer_id = subdomain and subdomain:match("^vpaas%-magic%-cookie%-(.*)$") or nil;
     local cache_value = { subdomain=subdomain, room=room_name, customer_id=customer_id };
-    extract_subdomain_cache:set(room_node, cache_value);
+    cache_set(extract_subdomain_cache, room_node, cache_value, MAX_JID_PART_LENGTH);
     return subdomain, room_name, customer_id;
 end
 
@@ -380,14 +429,16 @@ function is_healthcheck_room(room_jid)
 end
 
 --- Returns true when the given occupant nick is the Jitsi focus participant.
--- The focus occupant always has a nick ending in "/focus".
--- @param nick the full occupant nick (resource part of the MUC JID)
+-- The focus occupant always joins with the resource "focus". The resource must
+-- match exactly: a resource such as "x/focus" belongs to another occupant.
+-- @param nick the full occupant nick (the MUC JID, e.g. room@conference.example.com/focus)
 -- @return boolean
 function is_focus(nick)
     if nick == nil then
         return false;
     end
-    return string.sub(nick, -string.len("/focus")) == "/focus";
+    local _, _, resource = jid.split(nick);
+    return resource == 'focus';
 end
 
 --- Returns true when the given bare resource/nick string is the focus nick.
@@ -798,6 +849,33 @@ local function filter_identity_from_presence(orig_stanza)
     return stanza;
 end
 
+-- The children of a message that the client handles as an action of the room when the
+-- message is from the room jid: a room subject, a moderation (apply-to, XEP-0425) and
+-- a json-message. The main prosody sends the chat of visitors from the room jid.
+-- They are matched by name only, the client does not check the namespace of a subject.
+local ROOM_ACTION_CHILDREN = {
+    ['apply-to'] = true;
+    ['json-message'] = true;
+    ['subject'] = true;
+};
+
+local MUC_USER_NS = 'http://jabber.org/protocol/muc#user';
+
+-- Returns the name of the first child of the message that is a room action, or nil: one
+-- of ROOM_ACTION_CHILDREN, or an x of the muc#user namespace with content, such as a
+-- mediated invite or a status. The muc adds an empty x of that namespace to each private
+-- message (XEP-0045), which is not a room action.
+local function get_room_action_child(stanza)
+    for _, child in ipairs(stanza.tags) do
+        if ROOM_ACTION_CHILDREN[child.name]
+            or (child.name == 'x' and child.attr.xmlns == MUC_USER_NS and #child.tags > 0) then
+            return child.name;
+        end
+    end
+
+    return nil;
+end
+
 return {
     OUTBOUND_SIP_JIBRI_PREFIXES = OUTBOUND_SIP_JIBRI_PREFIXES;
     INBOUND_SIP_JIBRI_PREFIXES = INBOUND_SIP_JIBRI_PREFIXES;
@@ -818,6 +896,8 @@ return {
     get_room_from_jid = get_room_from_jid;
     get_room_by_name_and_subdomain = get_room_by_name_and_subdomain;
     get_occupant_by_real_jid = get_occupant_by_real_jid;
+    get_room_action_child = get_room_action_child;
+    refuse_mediated_invite = refuse_mediated_invite;
     get_sip_jibri_email_prefix = get_sip_jibri_email_prefix;
     async_handler_wrapper = async_handler_wrapper;
     build_room_address = build_room_address;

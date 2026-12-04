@@ -2,10 +2,7 @@ import React, { useCallback } from 'react';
 import { View } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 
-import {
-    createBreakoutRoomsEvent,
-    createToolbarEvent
-} from '../../../analytics/AnalyticsEvents';
+import { createBreakoutRoomsEvent, createToolbarEvent } from '../../../analytics/AnalyticsEvents';
 import { sendAnalytics } from '../../../analytics/functions';
 import { appNavigate } from '../../../app/actions';
 import { IReduxState } from '../../../app/types';
@@ -27,13 +24,10 @@ import { isInBreakoutRoom } from '../../../breakout-rooms/functions';
  */
 function HangupMenu() {
     const dispatch = useDispatch();
-    const _styles: any = useSelector((state: IReduxState) =>
-        ColorSchemeRegistry.get(state, 'Toolbox')
-    );
+    const _styles: any = useSelector((state: IReduxState) => ColorSchemeRegistry.get(state, 'Toolbox'));
     const inBreakoutRoom = useSelector(isInBreakoutRoom);
     const isModerator = useSelector(
-        (state: IReduxState) =>
-            getLocalParticipant(state)?.role === PARTICIPANT_ROLE.MODERATOR
+        (state: IReduxState) => getLocalParticipant(state)?.role === PARTICIPANT_ROLE.MODERATOR
     );
     const { DESTRUCTIVE, SECONDARY } = BUTTON_TYPES;
 
@@ -59,7 +53,7 @@ function HangupMenu() {
     }, [hideSheet]);
 
     return (
-        <BottomSheet>
+        <BottomSheet addScrollViewPadding={false}>
             <View style={_styles.hangupMenuContainer}>
                 {isModerator && (
                     <Button

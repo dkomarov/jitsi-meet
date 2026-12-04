@@ -79,6 +79,7 @@ import {
     MODERATE_CHAT_MESSAGE
 } from './constants';
 import {
+    canModerateMessage,
     getDisplayNameSuffix,
     getFocusedTab,
     getUnreadCount,
@@ -143,14 +144,15 @@ MiddlewareRegistry.register(store => next => action => {
     case CLOSE_CHAT: {
         const { focusedTab } = getState()['features/chat'];
 
-        if (focusedTab === ChatTabs.CHAT) {
-            unreadCount = 0;
+        // The reducer marks all the messages as read on close, whatever tab was focused.
+        unreadCount = 0;
 
-            if (typeof APP !== 'undefined') {
-                APP.API.notifyChatUpdated(unreadCount, false);
-            }
-        } else if (focusedTab === ChatTabs.POLLS) {
+        if (focusedTab === ChatTabs.POLLS) {
             dispatch(resetUnreadPollsCount());
+        }
+
+        if (typeof APP !== 'undefined') {
+            APP.API.notifyChatUpdated(unreadCount, false);
         }
         break;
     }
@@ -285,6 +287,12 @@ MiddlewareRegistry.register(store => next => action => {
         // CLOSED_CAPTIONS tab.
         } else if (focusedTab === ChatTabs.CLOSED_CAPTIONS && !isCCTabEnabled(state)) {
             return next(action);
+        }
+
+        // Polls, Files and CC open the same panel, so the embedder needs to know too. The chat tab case is handled
+        // above. The chat messages are still unread here, so send the real count.
+        if (action.type === OPEN_CHAT && focusedTab !== ChatTabs.CHAT && typeof APP !== 'undefined') {
+            APP.API.notifyChatUpdated(getUnreadCount(state), true);
         }
 
         break;
@@ -423,6 +431,7 @@ MiddlewareRegistry.register(store => next => action => {
             break;
         }
         if (conference) {
+            logger.info(`Sending retraction for message ${action.message.messageId}`);
             if (action.message.lobbyChat) {
                 conference.sendLobbyMessageRetraction(action.message.messageId, action.message.recipientId);
             } else {
@@ -462,6 +471,12 @@ MiddlewareRegistry.register(store => next => action => {
         ) {
             const trimmedMessage = String(action.message).trim();
 
+            // An unchanged text is not an edit: send nothing and do not mark the message as edited.
+            if (trimmedMessage === messageToEdit.message) {
+                logger.info(`Skipping edit for message ${action.messageId}: the text did not change`);
+                break;
+            }
+
             if (messageToEdit.privateMessage && messageToEdit.recipientId) {
                 conference.sendMessageCorrection(
                     action.messageId,
@@ -479,6 +494,9 @@ MiddlewareRegistry.register(store => next => action => {
                 editedAt,
                 participantId: localParticipant.id
             }));
+        } else {
+            logger.warn(`Dropping edit for message ${action.messageId}: no conference, `
+                + 'message not found, or not an own message.');
         }
         break;
     }
@@ -490,6 +508,7 @@ MiddlewareRegistry.register(store => next => action => {
         if (conference) {
             const { reaction, messageId, receiverId } = action;
 
+            logger.info(`Sending reaction ${reaction} to message ${messageId}`);
             conference.sendReaction(reaction, messageId, receiverId);
         }
         break;
@@ -499,7 +518,15 @@ MiddlewareRegistry.register(store => next => action => {
         const state = store.getState();
         const conference = getCurrentConference(state);
 
+        // Same guard as the UI, re-checked because the role can change after the UI checked it.
+        // action.message is the snapshot the UI passed.
+        if (!canModerateMessage(state, action.message)) {
+            logger.warn(`Ignoring moderation request for message ${action.message.messageId}: not allowed.`);
+            break;
+        }
+
         if (conference) {
+            logger.info(`Sending moderation for message ${action.message.messageId}, reason: ${Boolean(action.reason)}`);
             conference.moderateMessage(
                 action.message.messageId,
                 action.reason
@@ -752,16 +779,12 @@ function _onReactionReceived(store: IStore, { participantId, reactionList, messa
  * @returns {void}
  */
 function _onMessageModerated(store: IStore, messageId: string, reason?: string) {
-    const { messages } = store.getState()['features/chat'];
-
-    const originalMessage = messages.find(
-        message => message.messageId === messageId
-    );
-
-    if (!originalMessage) {
+    if (typeof messageId !== 'string' || !messageId) {
         return;
     }
 
+    // The message may not have arrived yet, in which case the reducer keeps the moderation
+    // and applies it once the message arrives.
     store.dispatch(moderateMessage(messageId, reason));
 }
 
@@ -963,6 +986,11 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
 
     dispatch(addMessage(newMessage));
 
+    // A message moderated before it arrived is added as removed (see the reducer), so its text must
+    // not reach the notification or the external API either.
+    const { pendingModerations } = state['features/chat'];
+    const isModerated = Boolean(messageId && Object.prototype.hasOwnProperty.call(pendingModerations, messageId));
+
     let notificationDisplayName = _displayName;
 
     // source can be 'token' or 'guest'. When it is 'guest', we append a guest indicator
@@ -974,7 +1002,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         notificationDisplayName = `${_displayName} ${getDisplayNameSuffix(newMessage)}`;
     }
 
-    if (shouldShowNotification) {
+    if (shouldShowNotification && !isModerated) {
         dispatch(showMessageNotification({
             title: notificationDisplayName,
             description: message,
@@ -987,7 +1015,7 @@ function _handleReceivedMessage({ dispatch, getState }: IStore,
         // Logic for web only:
 
         APP.API.notifyReceivedChatMessage({
-            body: message,
+            body: isModerated ? i18next.t('chat.moderatedMessage') : message,
             from: participantId,
             nick: notificationDisplayName,
             privateMessage,

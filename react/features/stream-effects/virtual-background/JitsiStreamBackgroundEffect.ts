@@ -4,12 +4,13 @@ import logger from '../../virtual-background/logger';
 import { IVirtualBackground } from '../../virtual-background/reducer';
 
 import BackgroundFrameProcessor from './BackgroundFrameProcessor';
-import { IDeviceCapabilities } from './DeviceTierDetector';
+import { BackendType, DeviceTier, IDeviceCapabilities } from './DeviceTierDetector';
 import WorkerSegmentationBackend from './backend/WorkerSegmentationBackend';
 import Canvas2DCompositor from './compositor/Canvas2DCompositor';
 import { ICompositor } from './compositor/ICompositor';
 import WebGLCompositor from './compositor/WebGLCompositor';
 import InsertableStreamsPipeline from './pipeline/InsertableStreamsPipeline';
+import { ICoverCropCache, drawImageWithCover } from './utils';
 import {
     CLEAR_TIMEOUT,
     SET_TIMEOUT,
@@ -34,6 +35,19 @@ export interface IV2EffectInit {
     vbConfig?: IVirtualBackgroundAdvancedConfig;
 }
 
+/**
+ * The startup configuration a V2 effect actually runs with, for analytics.
+ */
+export interface IV2StartupConfig {
+    backend: BackendType;
+    compositor: string;
+    hardwareTier: DeviceTier;
+    pipeline: string;
+    segHeight: number;
+    segWidth: number;
+    tier: DeviceTier;
+}
+
 
 /**
  * Virtual background stream effect.
@@ -48,6 +62,13 @@ export interface IV2EffectInit {
  */
 export default class JitsiStreamBackgroundEffect {
     _backend: WorkerSegmentationBackend | null = null;
+    _compositorName: string | null = null;
+    _coverCropCache: ICoverCropCache = {
+        rect: null,
+        targetHeight: 0,
+        targetWidth: 0
+    };
+
     _enableV2: boolean;
     _inputVideoElement: HTMLVideoElement;
     _maskFrameTimerWorker: Worker | null = null;
@@ -82,6 +103,29 @@ export default class JitsiStreamBackgroundEffect {
     }
 
     /**
+     * The V2 startup configuration in use, including any worker fallback once {@code init} has resolved.
+     *
+     * @returns {IV2StartupConfig|undefined} Undefined for V1.
+     */
+    get v2StartupConfig(): IV2StartupConfig | undefined {
+        if (!this._backend || !this._compositorName) {
+            return undefined;
+        }
+
+        const { backend, hardwareTier, segHeight, segWidth, tier } = this._backend.capabilities;
+
+        return {
+            backend,
+            compositor: this._compositorName,
+            hardwareTier,
+            pipeline: this._pipeline ? 'insertable-streams' : 'capture-stream',
+            segHeight,
+            segWidth,
+            tier
+        };
+    }
+
+    /**
      * Creates a new background effect instance.
      *
      * @param {Object} model - Loaded TFLite WASM module (V1) or undefined (V2).
@@ -112,9 +156,11 @@ export default class JitsiStreamBackgroundEffect {
 
             if (webglCompositor.isAvailable) {
                 compositor = webglCompositor;
+                this._compositorName = 'webgl';
             } else {
                 logger.debug('[VirtualBackground] WebGL unavailable — using Canvas 2D fallback');
                 compositor = new Canvas2DCompositor();
+                this._compositorName = 'canvas-2d';
             }
 
             this._processor = new BackgroundFrameProcessor({
@@ -137,7 +183,7 @@ export default class JitsiStreamBackgroundEffect {
             logger.debug(
                 `[VirtualBackground] V2 effect created — backend: ${this._backend.capabilities.backend}`
                 + `, pipeline: ${useIS ? 'insertable-streams' : 'capture-stream'}`
-                + `, compositor: ${compositor instanceof WebGLCompositor ? 'webgl' : 'canvas-2d'}`
+                + `, compositor: ${this._compositorName}`
             );
 
             return;
@@ -194,7 +240,9 @@ export default class JitsiStreamBackgroundEffect {
             this._startTimerLoop(async () => {
                 const result = await this._processor?.processFrame(this._inputVideoElement);
 
-                if (result && this._outputCanvasCtx) {
+                // A frame still in flight when stopEffect clears the input video comes back 0x0, which
+                // drawImage rejects (and the rejection would end the timer loop).
+                if (result?.width && result.height && this._outputCanvasCtx) {
                     this._outputCanvasCtx.drawImage(result, 0, 0);
                 } else if (this._outputCanvasCtx) {
                     this._outputCanvasCtx.drawImage(
@@ -352,7 +400,7 @@ export default class JitsiStreamBackgroundEffect {
 
         // Smooth out the edges.
         this._outputCanvasCtx.filter = backgroundType === VIRTUAL_BACKGROUND_TYPE.IMAGE ? 'blur(4px)' : 'blur(8px)';
-        this._outputCanvasCtx?.drawImage( // @ts-ignore
+        this._outputCanvasCtx?.drawImage(
             this._segmentationMaskCanvas,
             0,
             0,
@@ -367,24 +415,23 @@ export default class JitsiStreamBackgroundEffect {
         this._outputCanvasCtx.filter = 'none';
 
         // Draw the foreground video.
-        // @ts-ignore
         this._outputCanvasCtx?.drawImage(this._inputVideoElement, 0, 0);
 
         // Draw the background.
         this._outputCanvasCtx.globalCompositeOperation = 'destination-over';
         if (backgroundType === VIRTUAL_BACKGROUND_TYPE.IMAGE) {
-            this._outputCanvasCtx?.drawImage( // @ts-ignore
-                backgroundType === VIRTUAL_BACKGROUND_TYPE.IMAGE
-                    ? this._virtualImage : this._virtualVideo,
-                0,
-                0,
-                this._outputCanvasElement.width,
-                this._outputCanvasElement.height
-            );
+            if (this._outputCanvasCtx) {
+                drawImageWithCover(
+                    this._outputCanvasCtx,
+                    this._virtualImage,
+                    this._outputCanvasElement.width,
+                    this._outputCanvasElement.height,
+                    this._coverCropCache
+                );
+            }
         } else {
             this._outputCanvasCtx.filter = `blur(${this._options.virtualBackground.blurValue}px)`;
 
-            // @ts-ignore
             this._outputCanvasCtx?.drawImage(this._inputVideoElement, 0, 0);
         }
     }
@@ -426,7 +473,7 @@ export default class JitsiStreamBackgroundEffect {
      * @returns {void}
      */
     resizeSource() {
-        this._segmentationMaskCtx?.drawImage( // @ts-ignore
+        this._segmentationMaskCtx?.drawImage(
             this._inputVideoElement,
             0,
             0,

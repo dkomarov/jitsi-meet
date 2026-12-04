@@ -194,10 +194,12 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
     }, [ dispatch, hasMatches, matchIndex, matches.length ]);
 
     const onSearchKeyDown = useCallback((e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && (e.target as HTMLElement).id === 'chat-search-input') {
             e.preventDefault();
             e.shiftKey ? onPrev() : onNext();
         } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
             onSearchClose();
         }
     }, [ onNext, onPrev, onSearchClose ]);
@@ -210,14 +212,6 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
             }
         };
     }, []);
-
-    // Keep matchIndex in bounds whenever the match set shrinks (new query, or a message
-    // disappearing) so `matches[matchIndex]` never reads undefined downstream.
-    useEffect(() => {
-        if (matchIndex >= matches.length && matches.length > 0) {
-            dispatch(setChatSearchMatchIndex(0));
-        }
-    }, [ matches.length, matchIndex, dispatch ]);
 
     // Close the search bar if the user switches away from the Chat tab (e.g. to Polls/CC/
     // File sharing) without closing the whole panel — search only makes sense on the Chat tab.
@@ -275,21 +269,29 @@ function ChatHeader({ className, isCCTabEnabled, isPollsEnabled, onCancel: onCan
                             : null}
                     </span>
                     <Icon
+                        ariaDisabled = { !hasMatches }
                         ariaLabel = { t('chat.search.previous') }
                         className = { cx(classes.navButton, !hasMatches && 'disabled') }
                         onClick = { onPrev }
-                        src = { IconArrowUp } />
+                        role = 'button'
+                        src = { IconArrowUp }
+                        tabIndex = { 0 } />
                     <Icon
+                        ariaDisabled = { !hasMatches }
                         ariaLabel = { t('chat.search.next') }
                         className = { cx(classes.navButton, !hasMatches && 'disabled') }
                         onClick = { onNext }
-                        src = { IconArrowDown } />
+                        role = 'button'
+                        src = { IconArrowDown }
+                        tabIndex = { 0 } />
                     <span className = { classes.divider } />
                     <Icon
                         ariaLabel = { t('chat.search.close') }
                         onClick = { onSearchClose }
+                        role = 'button'
                         size = { 18 }
-                        src = { IconCloseCircle } />
+                        src = { IconCloseCircle }
+                        tabIndex = { 0 } />
                 </div>
             ) : (
                 <span

@@ -4,9 +4,7 @@ import { connect } from 'react-redux';
 import { IReduxState } from '../../../app/types';
 import InputDialog from '../../../base/dialog/components/native/InputDialog';
 import { translate } from '../../../base/i18n/functions';
-import AbstractSharedVideoDialog, {
-    IProps
-} from '../AbstractSharedVideoDialog';
+import AbstractSharedVideoDialog, { IProps } from '../AbstractSharedVideoDialog';
 
 interface IState {
     error: boolean;
@@ -28,7 +26,17 @@ class SharedVideoDialog extends AbstractSharedVideoDialog<IState> {
             error: false
         };
 
+        this._onChangeText = this._onChangeText.bind(this);
         this._onSubmitValue = this._onSubmitValue.bind(this);
+    }
+
+    /**
+     * Callback to be invoked when the value of the link input changes.
+     *
+     * @returns {void}
+     */
+    _onChangeText() {
+        this.setState({ error: false });
     }
 
     /**
@@ -55,16 +63,19 @@ class SharedVideoDialog extends AbstractSharedVideoDialog<IState> {
     override render() {
         const { t } = this.props;
         const { error } = this.state;
+        const placeholder = t('dialog.sharedVideoLinkPlaceholder');
 
         return (
             // @ts-ignore  @ts-expect-error
             <InputDialog
                 messageKey={error ? 'dialog.sharedVideoDialogError' : undefined}
+                onChangeText={this._onChangeText}
                 onSubmit={this._onSubmitValue}
                 textInputProps={{
+                    accessibilityLabel: placeholder,
                     autoCapitalize: 'none',
                     autoCorrect: false,
-                    placeholder: t('dialog.sharedVideoLinkPlaceholder')
+                    placeholder
                 }}
                 titleKey="dialog.shareVideoTitle"
             />

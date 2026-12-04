@@ -3,7 +3,8 @@ import React, { useCallback } from 'react';
 import { makeStyles } from 'tss-react/mui';
 
 import { openDialog } from '../../../base/dialog/actions';
-import { translate, translateToHTML } from '../../../base/i18n/functions.web';
+import TranslationWithMarkup from '../../../base/i18n/components/web/TranslationWithMarkup';
+import { createTranslationLineBreak, translate } from '../../../base/i18n/functions';
 import Dialog from '../../../base/ui/components/web/Dialog';
 import { RecordingTranscriptionDialog } from '../../../recording/components/Recording/index.web';
 import { openSettingsDialog } from '../../../settings/actions.web';
@@ -62,9 +63,11 @@ const LanguageSelectorDialog = (props: IAbstractLanguageSelectorDialogProps) => 
     return (
         <Dialog cancel={{ hidden: true }} ok={{ hidden: true }} titleKey="transcribing.subtitles">
             <p className={styles.paragraphWrapper}>
-                {translateToHTML(t, 'transcribing.sourceLanguageDesc', {
-                    sourceLanguage: t(`languages:${i18next.language}`).toLowerCase()
-                })}
+                <TranslationWithMarkup
+                    components={[<b key="source-language" />, createTranslationLineBreak()]}
+                    i18nKey="transcribing.sourceLanguageDesc"
+                    values={{ sourceLanguage: t(`languages:${i18next.language}`).toLowerCase() }}
+                />
                 <span className={styles.spanWrapper} onClick={onSourceLanguageClick}>
                     {t('transcribing.sourceLanguageHere')}.
                 </span>

@@ -290,9 +290,13 @@ export async function checkSubject(participant: Participant, subject: string) {
     await localTile.waitForExist();
     await localTile.moveTo();
 
-    const txt = await localTile.getText();
-
-    expect(txt.startsWith(subject)).toBe(true);
+    await participant.driver.waitUntil(
+        async () => (await localTile.getText()).startsWith(subject),
+        {
+            timeout: 5000,
+            timeoutMsg: `subject was not updated to "${subject}"`
+        }
+    );
 }
 
 /**
@@ -320,7 +324,9 @@ export async function checkForScreensharingTile(sharer: Participant, observer: P
             }
         },
         {
-            timeout: 3_000,
+            // The remote tile appears only once the sharer's source-add and presence reach the observer,
+            // which can take several seconds when signaling is slow.
+            timeout: 10_000,
             timeoutMsg: `Screensharing tile of ${sharer.name} is ${
                 reverse ? 'still displayed' : 'not displayed'} on ${observer.name}`
         }

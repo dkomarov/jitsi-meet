@@ -11,10 +11,7 @@ import HeaderNavigationButton from '../../../../mobile/navigation/components/Hea
 import { goBack } from '../../../../mobile/navigation/components/conference/ConferenceNavigationContainerRef';
 
 import { setLiveStreamKey } from '../../../actions.any';
-import AbstractStartLiveStreamDialog, {
-    IProps,
-    _mapStateToProps
-} from '../AbstractStartLiveStreamDialog';
+import AbstractStartLiveStreamDialog, { IProps, _mapStateToProps } from '../AbstractStartLiveStreamDialog';
 
 import GoogleSigninForm from './GoogleSigninForm';
 import StreamKeyForm from './StreamKeyForm';
@@ -36,8 +33,7 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
 
         // Bind event handlers so they are only bound once per instance.
         this._onStartPress = this._onStartPress.bind(this);
-        this._onStreamKeyChangeNative =
-            this._onStreamKeyChangeNative.bind(this);
+        this._onStreamKeyChangeNative = this._onStreamKeyChangeNative.bind(this);
         this._onStreamKeyPick = this._onStreamKeyPick.bind(this);
         this._onUserChanged = this._onUserChanged.bind(this);
     }
@@ -55,6 +51,7 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
         navigation.setOptions({
             headerRight: () => (
                 <HeaderNavigationButton
+                    accessibilityLabel={t('dialog.start')}
                     label={t('dialog.start')}
                     onPress={this._onStartPress}
                     twoActions={true}
@@ -83,10 +80,7 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
                 {/* @ts-ignore  @ts-expect-error */}
                 <GoogleSigninForm onUserChanged={this._onUserChanged} />
                 {/* @ts-ignore  @ts-expect-error */}
-                <StreamKeyPicker
-                    broadcasts={this.state.broadcasts}
-                    onChange={this._onStreamKeyPick}
-                />
+                <StreamKeyPicker broadcasts={this.state.broadcasts} onChange={this._onStreamKeyPick} />
                 {/* @ts-ignore  @ts-expect-error */}
                 <StreamKeyForm
                     onChange={this._onStreamKeyChangeNative}
@@ -141,13 +135,11 @@ class StartLiveStreamDialog extends AbstractStartLiveStreamDialog<IProps> {
             googleApi
                 .getTokens()
                 .then((tokens: any) => {
-                    googleApi
-                        .getYouTubeLiveStreams(tokens.accessToken)
-                        .then((broadcasts: any) => {
-                            this.setState({
-                                broadcasts
-                            });
+                    googleApi.getYouTubeLiveStreams(tokens.accessToken).then((broadcasts: any) => {
+                        this.setState({
+                            broadcasts
                         });
+                    });
                 })
                 .catch(() => {
                     this.setState({

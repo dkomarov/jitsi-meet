@@ -227,6 +227,7 @@ const SpeakerStats = () => {
         // @ts-ignore  @ts-expect-error
         <Dialog
             cancel={{ hidden: true }}
+            disableEnter={true}
             ok={{ hidden: true }}
             size={showFaceExpressions ? 'large' : 'medium'}
             titleKey="speakerStats.speakerStats"

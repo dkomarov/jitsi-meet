@@ -238,15 +238,19 @@ export function startKnocking() {
 /**
  * Action to toggle lobby mode on or off.
  *
- * @param {boolean} enabled - The desired (new) state of the lobby mode.
+ * @param {boolean} [enabled] - The desired (new) state of the lobby mode. If undefined, toggles the current state.
  * @returns {Function}
  */
-export function toggleLobbyMode(enabled: boolean) {
+export function toggleLobbyMode(enabled?: boolean) {
     return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const conference = getCurrentConference(getState);
+        const state = getState();
+        const conference = getCurrentConference(state);
+        const shouldEnable = typeof enabled === 'undefined'
+            ? !getLobbyEnabled(state)
+            : enabled;
 
-        if (enabled) {
-            if (isEnablingLobbyAllowed(getState())) {
+        if (shouldEnable) {
+            if (isEnablingLobbyAllowed(state)) {
                 conference?.enableLobby();
             } else {
                 logger.info('Ignoring enable lobby request because there are visitors in the call already.');
@@ -329,21 +333,6 @@ export function handleLobbyChatInitialized(payload: { attendee: IParticipant; mo
 export function onSendMessage(message: string) {
     return (dispatch: IStore['dispatch']) => {
         dispatch(sendMessage(message));
-    };
-}
-
-/**
- * Action to send lobby message to every participant. Only allowed for moderators.
- *
- * @param {Object} message - The message to be sent.
- *
- * @returns {Promise<void>}
- */
-export function sendLobbyChatMessage(message: Object) {
-    return async (dispatch: IStore['dispatch'], getState: IStore['getState']) => {
-        const conference = getCurrentConference(getState);
-
-        conference?.sendLobbyMessage(message);
     };
 }
 

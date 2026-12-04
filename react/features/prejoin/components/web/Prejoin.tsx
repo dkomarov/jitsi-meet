@@ -20,6 +20,8 @@ import Button from '../../../base/ui/components/web/Button';
 import Input from '../../../base/ui/components/web/Input';
 import { BUTTON_TYPES } from '../../../base/ui/constants.any';
 import isInsecureRoomName from '../../../base/util/isInsecureRoomName';
+import AudioTest from '../../../device-selection/components/AudioTest.web';
+import { shouldShowAudioTestOnPrejoin } from '../../../device-selection/functions.web';
 import { openDisplayNamePrompt } from '../../../display-name/actions';
 import { isUnsafeRoomWarningEnabled } from '../../../prejoin/functions';
 import {
@@ -95,6 +97,11 @@ interface IProps {
      * Sets visibility of the 'JoinByPhoneDialog'.
      */
     setJoinByPhoneDialogVisiblity: Function;
+
+    /**
+     * Whether to offer the audio test in the camera preview.
+     */
+    showAudioTest: boolean;
 
     /**
      * Flag signaling the visibility of camera preview.
@@ -221,6 +228,7 @@ const Prejoin = ({
     prejoinConfig,
     readOnlyName,
     setJoinByPhoneDialogVisiblity,
+    showAudioTest,
     showCameraPreview,
     showDialog,
     showErrorOnJoin,
@@ -403,6 +411,7 @@ const Prejoin = ({
 
     return (
         <PreMeetingScreen
+            previewContent = { showAudioTest && <AudioTest inline = { true } /> }
             showDeviceStatus = { deviceStatusVisible }
             showRecordingWarning = { showRecordingWarning }
             showUnsafeRoomWarning = { showUnsafeRoomWarning }
@@ -459,23 +468,22 @@ const Prejoin = ({
                                     { ...rest } />
                             ))}
                         </div> }
+                        headingLabel = { t('prejoin.joinOptions') }
                         onPopoverClose = { onDropdownClose }
                         position = 'bottom'
                         trigger = 'click'
                         visible = { showJoinByPhoneButtons }>
                         <ActionButton
                             OptionsIcon = { showJoinByPhoneButtons ? IconArrowUp : IconArrowDown }
-                            ariaDropDownLabel = { t('prejoin.joinWithoutAudio') }
+                            ariaDropDownLabel = { t('prejoin.joinOptions') }
+                            ariaExpanded = { showJoinByPhoneButtons }
                             ariaLabel = { t('prejoin.joinMeeting') }
-                            ariaPressed = { showJoinByPhoneButtons }
                             disabled = { joiningInProgress
                                 || (showUnsafeRoomWarning && !unsafeRoomConsent)
                                 || showErrorOnField }
                             hasOptions = { hasExtraJoinButtons }
                             onClick = { onJoinButtonClick }
                             onOptionsClick = { onOptionsClick }
-                            role = 'button'
-                            tabIndex = { 0 }
                             testId = 'prejoin.joinMeeting'
                             type = 'primary'>
                             {t('prejoin.joinMeeting')}
@@ -518,6 +526,7 @@ function mapStateToProps(state: IReduxState) {
         participantId,
         prejoinConfig: state['features/base/config'].prejoinConfig,
         readOnlyName: isNameReadOnly(state),
+        showAudioTest: shouldShowAudioTestOnPrejoin(state),
         showCameraPreview: !isVideoMutedByUser(state),
         showDialog: isJoinByPhoneDialogVisible(state),
         showErrorOnJoin,

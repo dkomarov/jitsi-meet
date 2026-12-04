@@ -10,7 +10,11 @@ import { getLocalizedDateFormatter } from '../base/i18n/dateUtil';
 import i18next from '../base/i18n/i18next';
 import { MEET_FEATURES } from '../base/jwt/constants';
 import { isJwtFeatureEnabled } from '../base/jwt/functions';
-import { getParticipantById, isPrivateChatEnabled } from '../base/participants/functions';
+import {
+    getParticipantById,
+    isLocalParticipantModerator,
+    isPrivateChatEnabled
+} from '../base/participants/functions';
 import { IParticipant } from '../base/participants/types';
 import { escapeRegexp } from '../base/util/helpers';
 import { arePollsDisabled } from '../conference/functions.any';
@@ -21,8 +25,15 @@ import { isCCTabEnabled } from '../subtitles/functions.any';
 import { VIDEO_SPACE_MIN_SIZE } from '../video-layout/constants';
 import { IVisitorChatParticipant } from '../visitors/types';
 
-import { ChatTabs, MAX_PENDING_EDITS, MESSAGE_TYPE_ERROR, MESSAGE_TYPE_LOCAL, TIMESTAMP_FORMAT } from './constants';
-import { IMessage, IPendingEdit, IPendingEditsMap } from './types';
+import {
+    ChatTabs,
+    MAX_PENDING_ENTRIES,
+    MESSAGE_TYPE_ERROR,
+    MESSAGE_TYPE_LOCAL,
+    MESSAGE_TYPE_REMOTE,
+    TIMESTAMP_FORMAT
+} from './constants';
+import { IMessage, IPendingMap } from './types';
 
 /**
  * An ASCII emoticon regexp array to find and replace old-style ASCII
@@ -298,6 +309,97 @@ export function getCanReplyToMessage(state: IReduxState, message: IMessage): boo
 }
 
 /**
+ * Returns the current chat message with the given id, if it is still in state.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {string} messageId - The message id.
+ * @returns {IMessage | undefined}
+ */
+export function getChatMessageById(state: IReduxState, messageId: string): IMessage | undefined {
+    return state['features/chat'].messages.find(m => m.messageId === messageId);
+}
+
+/**
+ * Whether the local participant can retract (delete) their own message. The server applies it.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canRetractMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_LOCAL
+        && !message.isDeleted
+        && !message.isModerated
+        && state['features/chat'].messageModerationSupported;
+}
+
+/**
+ * Whether the local participant can still send to the target of a message: its private recipient, or the group.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+function canSendToMessageTarget(state: IReduxState, message: IMessage): boolean {
+    return message.privateMessage ? !isSendPrivateChatDisabled(state) : !isSendGroupChatDisabled(state);
+}
+
+/**
+ * Whether the local participant can edit their own text message. The server applies the edit,
+ * and the participant must still be allowed to send to the message target.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canEditMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_LOCAL
+        && !message.lobbyChat
+        && !message.isReaction
+        && !message.isFromVisitor
+        && !message.isDeleted
+        && !message.isModerated
+        && !isFileMessage(message)
+        && state['features/chat'].messageModerationSupported
+        && canSendToMessageTarget(state, message);
+}
+
+/**
+ * Whether the local participant can react to a message: a group message of another participant,
+ * not lobby, deleted or moderated, in a room where the participant can send to the group.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canReactToMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_REMOTE
+        && !message.privateMessage
+        && !message.lobbyChat
+        && !message.isReaction
+        && !message.isDeleted
+        && !message.isModerated
+        && !isSendGroupChatDisabled(state);
+}
+
+/**
+ * Whether the local participant can moderate (remove) a message of another participant.
+ * Only remote messages with a server id: system, reaction and error bubbles have a local id.
+ *
+ * @param {IReduxState} state - The redux state.
+ * @param {IMessage} message - The message.
+ * @returns {boolean}
+ */
+export function canModerateMessage(state: IReduxState, message: IMessage): boolean {
+    return message.messageType === MESSAGE_TYPE_REMOTE
+        && !message.hasLocalId
+        && !message.isDeleted
+        && !message.isModerated
+        && state['features/chat'].messageModerationSupported
+        && isLocalParticipantModerator(state);
+}
+
+/**
  * Returns the message that is displayed as a notice for private messages.
  *
  * @param {IMessage} message - The message to be checked.
@@ -324,13 +426,16 @@ export function getPrivateNoticeMessage(message: IMessage): string {
 /**
  * Check if participant is not allowed to send group messages.
  *
+ * Group chat is restricted either by the dynamic branding or by the room metadata. The server sets
+ * the restriction in the metadata from the settings of the meeting, and a moderator can change it.
+ *
  * @param {IReduxState} state - The redux state.
  * @returns {boolean} - Returns true if the participant is not allowed to send group messages.
  */
 export function isSendGroupChatDisabled(state: IReduxState): boolean {
     const { groupChatRequiresPermission } = state['features/dynamic-branding'];
 
-    if (!groupChatRequiresPermission) {
+    if (!groupChatRequiresPermission && !isGroupChatRestricted(state)) {
         return false;
     }
 
@@ -351,8 +456,8 @@ export function isGroupChatRestricted(state: IReduxState): boolean {
 /**
  * Check if participant is not allowed to send private messages.
  *
- * Unlike the group chat check above, this reads the restriction from the room
- * metadata, which is what a moderator toggles at runtime. The server applies the
+ * This reads the restriction from the room metadata, which the server sets from
+ * the settings of the meeting and a moderator toggles at runtime. The server applies the
  * same check in mod_filter_messages, and pushes the permissions of a participant
  * that it promotes to moderator, so this selector follows a promotion.
  *
@@ -427,22 +532,23 @@ export function isFileMessage(message: IMessage): boolean {
 }
 
 /**
- * Inserts a pending edit into the map, evicting the oldest entry if the cap is exceeded.
+ * Inserts a pending entry (an edit or a moderation for a message that has not arrived yet) into
+ * the map, evicting the oldest entry if the cap is exceeded.
  *
- * @param {IPendingEditsMap} pendingEdits - The current pending edits map.
- * @param {string} messageId - The id of the message the edit targets.
- * @param {IPendingEdit} edit - The pending edit to insert.
- * @returns {IPendingEditsMap} The updated pending edits map.
+ * @param {Object} pendingEntries - The current pending entries map.
+ * @param {string} messageId - The id of the message the entry targets.
+ * @param {Object} entry - The pending entry to insert.
+ * @returns {Object} The updated pending entries map.
  */
-export function addPendingEdit(
-        pendingEdits: IPendingEditsMap,
+export function addPendingEntry<T>(
+        pendingEntries: IPendingMap<T>,
         messageId: string,
-        edit: IPendingEdit
-): IPendingEditsMap {
-    const next = { ...pendingEdits, [messageId]: edit };
+        entry: T
+): IPendingMap<T> {
+    const next = { ...pendingEntries, [messageId]: entry };
     const keys = Object.keys(next);
 
-    if (keys.length > MAX_PENDING_EDITS) {
+    if (keys.length > MAX_PENDING_ENTRIES) {
         // Object key order is insertion order for string keys in JS, so the first key is the oldest.
         delete next[keys[0]];
     }
@@ -470,7 +576,8 @@ const _getMessages = (state: IReduxState) => state['features/chat'].messages;
 
 /**
  * Returns all messages matching the current search query, in display order.
- * Reaction and file messages are excluded since they have no searchable text.
+ * Reaction and file messages are excluded since they have no searchable text, and deleted or
+ * moderated messages are excluded since their original text is no longer shown.
  * Memoized: only recomputes when messages or the search query change.
  *
  * @returns {IMessage[]}
@@ -485,21 +592,30 @@ export const getChatSearchMatches = createSelector(
             return NO_SEARCH_MATCHES;
         }
 
+        // The reducer already clears the text of deleted and moderated messages; skip them
+        // here as well as a safeguard, so a removed message never shows up in the results.
         return messages.filter(message =>
             !message.isReaction
+            && !message.isDeleted
+            && !message.isModerated
             && !isFileMessage(message)
             && getMessageText(message).toLowerCase().includes(query));
     }
 );
 
 /**
- * Returns the index of the currently focused search match.
+ * Returns the index of the currently focused search match. The stored index is kept within the
+ * current matches, as the matches can shrink while the search is open, e.g. when the focused
+ * match is deleted or moderated.
  *
  * @param {IReduxState} state - The redux state.
  * @returns {number}
  */
 export function getChatSearchMatchIndex(state: IReduxState): number {
-    return state['features/chat'].searchMatchIndex || 0;
+    const index = state['features/chat'].searchMatchIndex || 0;
+    const { length } = getChatSearchMatches(state);
+
+    return length ? Math.min(index, length - 1) : 0;
 }
 
 /**

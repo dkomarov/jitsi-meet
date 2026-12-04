@@ -18,10 +18,7 @@ import { copyText } from '../../../../base/util/copyText.native';
 import { isInBreakoutRoom } from '../../../../breakout-rooms/functions';
 import { toggleLobbyMode } from '../../../../lobby/actions.any';
 import { isEnablingLobbyAllowed } from '../../../../lobby/functions';
-import {
-    LOCKED_LOCALLY,
-    LOCKED_REMOTELY
-} from '../../../../room-lock/constants';
+import { LOCKED_LOCALLY, LOCKED_REMOTELY } from '../../../../room-lock/constants';
 
 import styles from './styles';
 
@@ -170,12 +167,13 @@ class SecurityDialog extends PureComponent<IProps, IState> {
      * @private
      */
     _renderLobbyMode() {
-        const { _isEnablingLobbyAllowed, _lobbyModeSwitchVisible, t } =
-            this.props;
+        const { _isEnablingLobbyAllowed, _lobbyModeSwitchVisible, t } = this.props;
 
         if (!_lobbyModeSwitchVisible || !_isEnablingLobbyAllowed) {
             return null;
         }
+
+        const lobbyLabel = t('lobby.toggleLabel');
 
         return (
             // @ts-ignore  @ts-expect-error
@@ -183,16 +181,11 @@ class SecurityDialog extends PureComponent<IProps, IState> {
                 {/* @ts-ignore @ts-expect-error */}
                 <View style={styles.lobbyModeContent}>
                     {/* @ts-ignore @ts-expect-error */}
-                    <Text style={styles.lobbyModeText}>
-                        {t('lobby.enableDialogText')}
-                    </Text>
-                    {/* @ts-ignore @ts-expect-error */}
+                    <Text style={styles.lobbyModeText}>{t('lobby.enableDialogText')}</Text>
                     <View style={styles.lobbyModeSection as ViewStyle}>
-                        {/* @ts-ignore @ts-expect-error */}
-                        <Text style={styles.lobbyModeLabel as TextStyle}>
-                            {t('lobby.toggleLabel')}
-                        </Text>
+                        <Text style={styles.lobbyModeLabel as TextStyle}>{lobbyLabel}</Text>
                         <Switch
+                            accessibilityLabel={lobbyLabel}
                             checked={this.state.lobbyEnabled}
                             onChange={this._onToggleLobbyMode}
                         />
@@ -209,14 +202,7 @@ class SecurityDialog extends PureComponent<IProps, IState> {
      * @private
      */
     _renderSetRoomPassword() {
-        const {
-            _isModerator,
-            _locked,
-            _lockedConference,
-            _password,
-            _roomPasswordControls,
-            t
-        } = this.props;
+        const { _isModerator, _locked, _lockedConference, _password, _roomPasswordControls, t } = this.props;
         const { showElement } = this.state;
         let setPasswordControls;
 
@@ -281,13 +267,9 @@ class SecurityDialog extends PureComponent<IProps, IState> {
             if (_isModerator) {
                 setPasswordControls = (
                     // @ts-ignore @ts-expect-error
-                    <View
-                        style={styles.passwordSetRemotelyContainer as ViewStyle}
-                    >
+                    <View style={styles.passwordSetRemotelyContainer as ViewStyle}>
                         {/* @ts-ignore @ts-expect-error */}
-                        <Text style={styles.passwordSetRemotelyText}>
-                            {t('passwordSetRemotely')}
-                        </Text>
+                        <Text style={styles.passwordSetRemotelyText}>{t('passwordSetRemotely')}</Text>
                         <Button
                             accessibilityLabel="dialog.Remove"
                             labelKey="dialog.Remove"
@@ -300,13 +282,9 @@ class SecurityDialog extends PureComponent<IProps, IState> {
             } else {
                 setPasswordControls = (
                     // @ts-ignore @ts-expect-error
-                    <View
-                        style={styles.passwordSetRemotelyContainer as ViewStyle}
-                    >
+                    <View style={styles.passwordSetRemotelyContainer as ViewStyle}>
                         {/* @ts-ignore @ts-expect-error */}
-                        <Text style={styles.passwordSetRemotelyTextDisabled}>
-                            {t('passwordSetRemotely')}
-                        </Text>
+                        <Text style={styles.passwordSetRemotelyTextDisabled}>{t('passwordSetRemotely')}</Text>
                         <Button
                             accessibilityLabel="info.addPassword"
                             disabled={!_isModerator}
@@ -325,19 +303,10 @@ class SecurityDialog extends PureComponent<IProps, IState> {
             <View style={styles.passwordContainer}>
                 {/* @ts-ignore  @ts-expect-error */}
                 <Text style={styles.passwordContainerText}>
-                    {t(
-                        _isModerator
-                            ? 'security.about'
-                            : 'security.aboutReadOnly'
-                    )}
+                    {t(_isModerator ? 'security.about' : 'security.aboutReadOnly')}
                 </Text>
                 {/* @ts-ignore  @ts-expect-error */}
-                <View
-                    style={
-                        _locked !== LOCKED_REMOTELY &&
-                        (styles.passwordContainerControls as ViewStyle)
-                    }
-                >
+                <View style={_locked !== LOCKED_REMOTELY && (styles.passwordContainerControls as ViewStyle)}>
                     {/* @ts-ignore  @ts-expect-error */}
                     <View>{this._setRoomPasswordMessage()}</View>
                     {_isModerator && setPasswordControls}
@@ -354,8 +323,7 @@ class SecurityDialog extends PureComponent<IProps, IState> {
      */
     _setRoomPasswordMessage() {
         let textInputProps: any = _TEXT_INPUT_PROPS;
-        const { _isModerator, _locked, _password, _passwordNumberOfDigits, t } =
-            this.props;
+        const { _isModerator, _locked, _password, _passwordNumberOfDigits, t } = this.props;
         const { passwordInputValue, showElement } = this.state;
 
         if (_passwordNumberOfDigits) {
@@ -386,25 +354,14 @@ class SecurityDialog extends PureComponent<IProps, IState> {
                     />
                 );
             } else if (_locked) {
-                if (
-                    _locked === LOCKED_LOCALLY &&
-                    typeof _password !== 'undefined'
-                ) {
+                if (_locked === LOCKED_LOCALLY && typeof _password !== 'undefined') {
                     return (
                         // @ts-ignore  @ts-expect-error
-                        <View
-                            style={styles.savedPasswordContainer as ViewStyle}
-                        >
+                        <View style={styles.savedPasswordContainer as ViewStyle}>
                             {/* @ts-ignore  @ts-expect-error */}
-                            <Text
-                                style={styles.savedPasswordLabel as TextStyle}
-                            >
-                                {t('info.password')}
-                            </Text>
+                            <Text style={styles.savedPasswordLabel as TextStyle}>{t('info.password')}</Text>
                             {/* @ts-ignore  @ts-expect-error */}
-                            <Text style={styles.savedPassword}>
-                                {_password}
-                            </Text>
+                            <Text style={styles.savedPassword}>{_password}</Text>
                         </View>
                     );
                 }
@@ -455,11 +412,7 @@ class SecurityDialog extends PureComponent<IProps, IState> {
 
         // we want only digits,
         // but both number-pad and numeric add ',' and '.' as symbols
-        if (
-            _passwordNumberOfDigits &&
-            passwordInputValue.length > 0 &&
-            !/^\d+$/.test(passwordInputValue)
-        ) {
+        if (_passwordNumberOfDigits && passwordInputValue.length > 0 && !/^\d+$/.test(passwordInputValue)) {
             return false;
         }
 
@@ -516,8 +469,7 @@ class SecurityDialog extends PureComponent<IProps, IState> {
         const { _conference, dispatch } = this.props;
         const { passwordInputValue } = this.state;
 
-        _conference &&
-            dispatch(endRoomLockRequest(_conference, passwordInputValue));
+        _conference && dispatch(endRoomLockRequest(_conference, passwordInputValue));
     }
 }
 
@@ -529,8 +481,7 @@ class SecurityDialog extends PureComponent<IProps, IState> {
  */
 function _mapStateToProps(state: IReduxState) {
     const { conference, locked, password } = state['features/base/conference'];
-    const { disableLobbyPassword, hideLobbyButton } =
-        getSecurityUiConfig(state);
+    const { disableLobbyPassword, hideLobbyButton } = getSecurityUiConfig(state);
     const { lobbyEnabled } = state['features/lobby'];
     const { roomPasswordNumberOfDigits } = state['features/base/config'];
     const lobbySupported = conference?.isLobbySupported();
@@ -542,10 +493,7 @@ function _mapStateToProps(state: IReduxState) {
         _isModerator: isLocalParticipantModerator(state),
         _lobbyEnabled: lobbyEnabled,
         _lobbyModeSwitchVisible:
-            lobbySupported &&
-            isLocalParticipantModerator(state) &&
-            !hideLobbyButton &&
-            !isInBreakoutRoom(state),
+            lobbySupported && isLocalParticipantModerator(state) && !hideLobbyButton && !isInBreakoutRoom(state),
         _locked: locked,
         _lockedConference: Boolean(conference && locked),
         _password: password,

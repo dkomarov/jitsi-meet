@@ -8,6 +8,16 @@ import { IButtonProps } from '../types';
 
 interface IProps extends IButtonProps {
     /**
+     * Whether an associated popup is expanded.
+     */
+    ariaExpanded?: boolean;
+
+    /**
+     * Indicates the type of popup the button controls.
+     */
+    ariaHasPopup?: React.AriaAttributes['aria-haspopup'];
+
+    /**
      * Class name used for additional styles.
      */
     className?: string;
@@ -177,8 +187,11 @@ const Button = React.forwardRef<any, any>(
     (
         {
             accessibilityLabel,
+            ariaExpanded,
+            ariaHasPopup,
             autoFocus = false,
             className,
+            description,
             disabled,
             fullWidth,
             icon,
@@ -199,15 +212,16 @@ const Button = React.forwardRef<any, any>(
 
         return (
             <button
+                aria-description={description}
+                aria-expanded={ariaExpanded}
+                aria-haspopup={ariaHasPopup}
                 aria-label={accessibilityLabel}
                 autoFocus={autoFocus}
                 className={cx(
                     styles.button,
                     styles[type],
                     disabled && styles.disabled,
-                    icon &&
-                        !(labelKey || label) &&
-                        `${styles.iconButton} iconButton`,
+                    icon && !(labelKey || label) && `${styles.iconButton} iconButton`,
                     styles[size],
                     fullWidth && styles.fullWidth,
                     className
@@ -223,9 +237,7 @@ const Button = React.forwardRef<any, any>(
             >
                 {icon && <Icon size={24} src={icon} />}
                 {(labelKey || label) && (
-                    <span className={icon ? styles.textWithIcon : ''}>
-                        {labelKey ? t(labelKey) : label}
-                    </span>
+                    <span className={icon ? styles.textWithIcon : ''}>{labelKey ? t(labelKey) : label}</span>
                 )}
             </button>
         );

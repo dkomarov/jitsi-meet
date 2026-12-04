@@ -141,11 +141,11 @@ class AddPeopleDialog extends AbstractAddPeopleDialog<IProps, IState> {
         navigation.setOptions({
             headerRight: () => (
                 <HeaderNavigationButton
-                    disabled={this._isAddDisabled()}
-                    label={t('inviteDialog.send')}
-                    style={styles.sendBtn}
-                    twoActions={true}
-                />
+                    accessibilityLabel = { t('inviteDialog.send') }
+                    disabled = { this._isAddDisabled() }
+                    label = { t('inviteDialog.send') }
+                    style = { styles.sendBtn }
+                    twoActions = { true } />
             )
         });
     }
@@ -162,12 +162,12 @@ class AddPeopleDialog extends AbstractAddPeopleDialog<IProps, IState> {
             // eslint-disable-next-line react/no-multi-comp
             headerRight: () => (
                 <HeaderNavigationButton
-                    disabled={this._isAddDisabled()}
-                    label={t('inviteDialog.send')}
-                    onPress={this._onInvite}
-                    style={styles.sendBtn}
-                    twoActions={true}
-                />
+                    accessibilityLabel = { t('inviteDialog.send') }
+                    disabled = { this._isAddDisabled() }
+                    label = { t('inviteDialog.send') }
+                    onPress = { this._onInvite }
+                    style = { styles.sendBtn }
+                    twoActions = { true } />
             )
         });
 
@@ -197,6 +197,8 @@ class AddPeopleDialog extends AbstractAddPeopleDialog<IProps, IState> {
             placeholderKey = 'searchPeopleOnlyPlaceholder';
         }
 
+        const searchPlaceholder = this.props.t(`inviteDialog.${placeholderKey}`);
+
         return (
             <JitsiScreen
                 {/* @ts-ignore  @ts-expect-error */}
@@ -204,29 +206,15 @@ class AddPeopleDialog extends AbstractAddPeopleDialog<IProps, IState> {
                 hasExtraHeaderHeight = { true }
                 style = { styles.addPeopleContainer }>
                 <Input
-                    autoFocus={false}
-                    clearable={true}
-                    customStyles={{ container: styles.customContainer }}
-                    icon={this._renderIcon}
-                    onChange={this._onTypeQuery}
-                    placeholder={this.props.t(`inviteDialog.${placeholderKey}`)}
-                    value={this.state.fieldValue}
-                />
-                {/* @ts-ignore  @ts-expect-error */}
-                {Boolean(inviteItems.length) && (
-                    <View style={styles.invitedList}>
-                        {/* @ts-ignore  @ts-expect-error */}
-                        <FlatList
-                            data={inviteItems}
-                            horizontal={true}
-                            keyExtractor={this._keyExtractor}
-                            renderItem={this._renderInvitedItem as any}
-                        />
-                    </View>
-                )}
-                {/* @ts-ignore  @ts-expect-error */}
-                <View style={styles.resultList}>
-                    {/* @ts-ignore  @ts-expect-error */}
+                    accessibilityLabel = { searchPlaceholder }
+                    autoFocus = { false }
+                    clearable = { true }
+                    customStyles = {{ container: styles.customContainer }}
+                    icon = { this._renderIcon }
+                    onChange = { this._onTypeQuery }
+                    placeholder = { searchPlaceholder }
+                    value = { this.state.fieldValue } />
+                { Boolean(inviteItems.length) && <View style = { styles.invitedList }>
                     <FlatList
                         ItemSeparatorComponent={this._renderSeparator}
                         data={selectableItems}
@@ -432,9 +420,15 @@ class AddPeopleDialog extends AbstractAddPeopleDialog<IProps, IState> {
     _renderInvitedItem(flatListItem: any, index: number): ReactElement | null {
         const { item } = flatListItem;
         const renderableItem = this._getRenderableItem(flatListItem);
+        const { t } = this.props;
+        const name = renderableItem?.title || item.name || item.number || '';
+        const itemAccessibilityLabel = name ? `${t('dialog.Remove')} ${name}` : t('dialog.Remove');
 
         return (
-            <TouchableOpacity onPress={this._onPressItem(item)}>
+            <TouchableOpacity
+                accessibilityLabel = { itemAccessibilityLabel }
+                accessibilityRole = 'button'
+                onPress = { this._onPressItem(item) } >
                 <View
                     pointerEvents="box-only"
                     style={styles.itemWrapper as ViewStyle}
@@ -489,8 +483,15 @@ class AddPeopleDialog extends AbstractAddPeopleDialog<IProps, IState> {
             return null;
         }
 
+        const isSelected = Boolean(selected);
+        const itemAccessibilityLabel = renderableItem.title || item.name || item.number || '';
+
         return (
-            <TouchableOpacity onPress={this._onPressItem(item)}>
+            <TouchableOpacity
+                accessibilityLabel = { itemAccessibilityLabel }
+                accessibilityRole = 'button'
+                accessibilityState = {{ selected: isSelected }}
+                onPress = { this._onPressItem(item) } >
                 <View
                     pointerEvents="box-only"
                     style={styles.itemWrapper as ViewStyle}
@@ -528,15 +529,22 @@ class AddPeopleDialog extends AbstractAddPeopleDialog<IProps, IState> {
      * @returns {React#Element<*>}
      */
     _renderShareMeetingButton() {
+        const { t } = this.props;
+        const shareMeetingAccessibilityLabel = t('addPeople.shareInvite');
+
         return (
             <View
                 style = { [
                     styles.bottomBar as ViewStyle,
                     this.state.bottomPadding ? styles.extraBarPadding : null
-                ]}
-            >
-                <TouchableOpacity onPress={this._onShareMeeting}>
-                    <Icon src={IconShare} style={styles.shareIcon} />
+                ] }>
+                <TouchableOpacity
+                    accessibilityLabel = { shareMeetingAccessibilityLabel }
+                    accessibilityRole = 'button'
+                    onPress = { this._onShareMeeting }>
+                    <Icon
+                        src = { IconShare }
+                        style = { styles.shareIcon } />
                 </TouchableOpacity>
             </View>
         );
